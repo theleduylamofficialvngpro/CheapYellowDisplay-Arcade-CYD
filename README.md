@@ -12,7 +12,7 @@
 
 **Carousel menu · 5 games · live Remote Desktop · full settings · on-screen keyboard**
 
-[Features](#-features) · [Quick start](#-quick-start) · [Games](#-games) · [Settings](#%EF%B8%8F-settings) · [Web remote](#-web-remote) · [Build](#-build-from-source) · [Troubleshooting](#-troubleshooting) · [Tiếng Việt](#-tiếng-việt-nhanh)
+[Features](#-features) · [Quick start](#-quick-start) · [Installation](#-installation-guide) · [Games](#-games) · [Settings](#%EF%B8%8F-settings) · [Web remote](#-web-remote) · [Build](#-build-from-source) · [Troubleshooting](#-troubleshooting) · [Tiếng Việt](#-tiếng-việt-nhanh)
 
 </div>
 
@@ -37,7 +37,123 @@
 - **Dark / Light theme** and **8 accent colours** (Purple, Cyan, Green, Orange, Pink, Red, Blue, Yellow) – every screen, icon and the web page follow the accent
 - **Screen timeout** (Off / 30 s / 1 min / 5 min) – first touch just wakes the screen
 
-### 🕹️ Games
+### 📦 Installation Guide
+
+> Only want to play? Skip all of this and use **[Option A – flash the ready-made firmware](#option-a--flash-the-ready-made-firmware-no-arduino-needed)**.
+> Want to build / modify it? Follow the 5 steps below.
+
+### 1️⃣ Install Arduino IDE and the ESP32 board package
+
+1. Install **Arduino IDE 2.x** from <https://www.arduino.cc/en/software>.
+2. *File → Preferences → Additional boards manager URLs*, add:
+   ```
+   https://espressif.github.io/arduino-esp32/package_esp32_index.json
+   ```
+3. *Tools → Board → Boards Manager* → search **esp32** → install **"esp32 by Espressif Systems"** (tested with **2.0.9**; newer 2.0.x should work).
+4. If your PC does not see the board, install the USB driver: **CP210x** or **CH340** (the CYD uses one of them).
+
+### 2️⃣ Install the libraries
+
+| Library | Author | Version tested | Why it is needed | How to get it |
+|---|---|---|---|---|
+| **TFT_eSPI** | Bodmer | 2.5.44 | Display driver, sprites, anti-aliased graphics, fonts | Library Manager → `TFT_eSPI` · [GitHub](https://github.com/Bodmer/TFT_eSPI) |
+| **XPT2046_Touchscreen** | Paul Stoffregen | 1.4 | Resistive touch controller | Library Manager → `XPT2046_Touchscreen` · [GitHub](https://github.com/PaulStoffregen/XPT2046_Touchscreen) |
+
+**Built into the ESP32 board package** – nothing to install: `SPI`, `WiFi`, `WebServer`, `ESPmDNS`, `Preferences` (plus `Arduino.h` and `time.h`).
+
+<details>
+<summary><b>Other ways to install the two libraries</b></summary>
+
+**From a ZIP (offline / specific version)**
+*Sketch → Include Library → Add .ZIP Library…* and pick the library's ZIP downloaded from its GitHub page (*Code → Download ZIP*).
+
+**With Git**
+```bash
+cd ~/Documents/Arduino/libraries        # Windows: Documents\Arduino\libraries
+git clone https://github.com/Bodmer/TFT_eSPI
+git clone https://github.com/PaulStoffregen/XPT2046_Touchscreen
+```
+
+**With arduino-cli**
+```bash
+arduino-cli lib install "TFT_eSPI" "XPT2046_Touchscreen"
+```
+</details>
+
+### 3️⃣ Configure TFT_eSPI for the CYD  ⚠️ *important*
+
+TFT_eSPI reads its pin/driver settings from **its own** `User_Setup.h`, not from the sketch.
+Copy **`source/cyd_arcade/User_Setup.h`** from this repo and **replace** the file with the same name inside the library folder:
+
+| OS | Library folder |
+|---|---|
+| 🪟 Windows | `Documents\Arduino\libraries\TFT_eSPI\User_Setup.h` |
+| 🍎 macOS | `~/Documents/Arduino/libraries/TFT_eSPI/User_Setup.h` |
+| 🐧 Linux | `~/Arduino/libraries/TFT_eSPI/User_Setup.h` |
+
+What it sets for the CYD: `ST7789_DRIVER` + `TFT_INVERSION_ON`, 240×320 panel, pins `MISO 12 · MOSI 13 · SCLK 14 · CS 15 · DC 2 · BL 21`, `USE_HSPI_PORT`, 40 MHz SPI, and the fonts the UI uses (`LOAD_GFXFF`, `SMOOTH_FONT`).
+
+> ⚠️ **Updating TFT_eSPI from Library Manager overwrites `User_Setup.h`.** Keep a copy and put it back after every update.
+> Using the same board as **CYD Clock**? Its `User_Setup.h` already works here.
+
+### 4️⃣ Open the sketch and set the board options
+
+1. Download / clone this repo and open **`source/cyd_arcade/cyd_arcade.ino`** (keep all the `.h` files next to it).
+2. *Tools* menu:
+
+| Setting | Value |
+|---|---|
+| Board | **ESP32 Dev Module** |
+| Upload Speed | **460800** (use 115200 if uploads fail) |
+| Flash Size | **4MB (32Mb)** |
+| Partition Scheme | **Default 4MB with spiffs** |
+| Flash Mode / Frequency | QIO / 80 MHz works on most boards; use **DIO / 40 MHz** if the board will not boot |
+| Port | the COM / tty port of your CYD |
+
+### 5️⃣ Upload
+
+1. Click **Upload** (→).  If it hangs on *"Connecting…"*, **hold the BOOT button** until it starts writing.
+2. After upload the CYD reboots → **touch calibration** → menu. 🎉
+3. Want the `.bin`? *Sketch → Export Compiled Binary*.
+
+<details>
+<summary><b>Command-line build with arduino-cli</b></summary>
+
+```bash
+arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core install esp32:esp32@2.0.9 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli lib install "TFT_eSPI" "XPT2046_Touchscreen"
+# copy source/cyd_arcade/User_Setup.h into the TFT_eSPI library folder first (step 3)
+arduino-cli compile --fqbn esp32:esp32:esp32 source/cyd_arcade
+arduino-cli upload  -p COM5 --fqbn esp32:esp32:esp32 source/cyd_arcade
+```
+Expected size: about **943 KB flash (71 %)** and **52 KB RAM (15 %)**.
+</details>
+
+### ✅ Installation checklist
+
+- [ ] ESP32 board package installed (Boards Manager)
+- [ ] `TFT_eSPI` and `XPT2046_Touchscreen` installed
+- [ ] `User_Setup.h` replaced inside the **TFT_eSPI** library folder
+- [ ] Board = *ESP32 Dev Module*, correct port selected
+- [ ] Upload finished, touch calibration appears on the CYD
+
+### 🧯 Installation problems
+
+| Error / symptom | Fix |
+|---|---|
+| `TFT_eSPI.h: No such file or directory` | TFT_eSPI is not installed (step 2) |
+| `XPT2046_Touchscreen.h: No such file or directory` | Install **XPT2046_Touchscreen** (step 2) |
+| Upload: `Failed to connect to ESP32` | Hold **BOOT** while uploading, try another USB cable (data cable, not charge-only) and lower the upload speed |
+| Black / white / garbled screen after upload | `User_Setup.h` was not replaced (step 3) or try `ILI9341_DRIVER` |
+| Colours inverted | *Config → Display → Invert colour* |
+| Red/blue swapped | Uncomment `TFT_RGB_ORDER TFT_BGR` in `User_Setup.h` |
+| Sketch too big | Partition Scheme must be **Default 4MB with spiffs** |
+| Compile errors with ESP32 core 3.x | Install core **2.0.9** (the version this project was built and tested with) |
+
+---
+
+## 🕹️ Games
 
 - 🐍 **Snake** – swipe or D-Pad, input queue for tight turns, animated apple, tapered tail, eyes that look where you go, speed-up per apple, saved best score
 - 🏓 **Ping Pong** – drag-to-move paddle, angle depends on where the ball hits the paddle, ball speeds up per rally, CPU gets stronger as the score grows, first to 7
@@ -214,16 +330,16 @@ flowchart LR
 ## 🔧 Build from source
 
 1. Install the **esp32** board package (tested with **2.0.9**), board **ESP32 Dev Module**, partition **Default 4MB**.
-2. Library Manager → install **TFT_eSPI** (Bodmer, tested 2.5.44) and **XPT2046_Touchscreen** (Paul Stoffregen, tested 1.4). See `libraries.txt`.
-3. Replace `Arduino/libraries/TFT_eSPI/User_Setup.h` with the `User_Setup.h` from this repo (ST7789 + inversion on).
-4. Open `cyd_arcade/cyd_arcade.ino` and upload.
+2. Library Manager → install **TFT_eSPI** (Bodmer, tested 2.5.44) and **XPT2046_Touchscreen** (Paul Stoffregen, tested 1.4).
+3. Replace `Arduino/libraries/TFT_eSPI/User_Setup.h` with `source/cyd_arcade/User_Setup.h` from this repo (ST7789 + inversion on).
+4. Open `source/cyd_arcade/cyd_arcade.ino` and upload.
 5. Time zone: change the default in *Settings → Time* (UTC offset).
 
 **Project layout**
 
 ```
-cyd-arcade/
-├─ cyd_arcade/
+CheapYellowDisplay-Arcade-CYD/
+├─ source/cyd_arcade/
 │  ├─ cyd_arcade.ino   main: setup, loop, web server routes
 │  ├─ gfx.h            theme, quality, dirty-rect renderer, particles, icons
 │  ├─ hw.h             pins, PWM (backlight/speaker/volume), touch + key input
@@ -231,13 +347,14 @@ cyd-arcade/
 │  ├─ games2.h         Breakout, Invaders
 │  ├─ screens.h        boot, carousel menu, Remote card, status bar, calibration
 │  ├─ settings.h       settings table, config pages, Wi-Fi list, keyboard
-│  └─ web_ui.h         the web page (embedded)
+│  ├─ web_ui.h         the web page (embedded)
+│  └─ User_Setup.h     TFT_eSPI config for the CYD (copy into the TFT_eSPI library)
 ├─ firmware/           ready-to-flash binaries + flash scripts
-├─ User_Setup.h        TFT_eSPI config for the CYD
-└─ libraries.txt
+├─ LICENSE
+└─ README.md
 ```
 
-**Add your own game:** write `start / update / draw`, add an entry to `APPS[]` (screens.h), an icon in `gfx.h`, and a case in `drawScene()`, `go()` and `loop()`.
+**Add your own game:** write `start / update / draw`, add an entry to `APPS[]` (`screens.h`), an icon in `gfx.h`, and a case in `drawScene()`, `go()` and `loop()`.
 
 ---
 
